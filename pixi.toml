@@ -77,6 +77,24 @@ pyyaml = "*"
 # take, so this environment is solved on its own. See docs/ro-crate.md.
 #   pixi run -e rocrate validate-rocrate
 #   pixi run -e rocrate deposit-rohub --dry-run
+# healpix-geo and healpy are DOMAIN dependencies, deliberately commented out of the
+# default environment above: most replications are not HEALPix work. But
+# scripts/check_doc_apis.py cannot check an API without the library installed, so
+# the check gets its own small environment rather than pushing these onto everyone.
+#   pixi run -e docapi check-doc-apis
+[feature.docapi.dependencies]
+python = ">=3.11"
+numpy = "*"
+healpix-geo = "*"
+healpy = "*"
+
+[feature.docapi.tasks]
+# Asserts the library APIs DOMAIN.md and docs/ teach actually exist, with the
+# parameter names the examples pass. The API analogue of check-templates: same
+# failure mode (our pinned description of an upstream goes stale), different
+# upstream. See scripts/check_doc_apis.py.
+check-doc-apis = "python scripts/check_doc_apis.py"
+
 [feature.rocrate.dependencies]
 python = "3.12.*"
 rocrate = "0.16.*"
@@ -96,6 +114,7 @@ default = { solve-group = "default" }
 docs = { features = ["docs"], solve-group = "default" }
 tests = { features = ["tests"], solve-group = "default" }
 rocrate = { features = ["rocrate"], no-default-feature = true }
+docapi = { features = ["docapi"], no-default-feature = true }
 
 [tasks]
 run = "snakemake --cores 1"

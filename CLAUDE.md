@@ -229,6 +229,7 @@ The documents under `docs/` are the load-bearing reference material; reach for t
 | Draft the launch announcement post | `docs/announcement-template.md` |
 | Use this template with Cursor / Aider / Continue / non-Claude AI | `docs/ai-portability.md` |
 | Archive HEALPix EO data as GRID4EARTH / EOPF Zarr | `docs/eopf-zarr-conversion.md` |
+| Check that the library APIs the docs teach still exist | `scripts/check_doc_apis.py` + `pixi run -e docapi check-doc-apis` |
 | Verify a published FORRT chain's internal + external consistency | `/verify-chain` skill (`.claude/skills/verify-chain/SKILL.md`) |
 | Deposit the work as a ROHub Research Object | `docs/rohub-deposit.md` + `pixi run -e rocrate deposit-rohub --dry-run` |
 | Seed Phase 1 from a published nanopub URI (instead of a paper PDF) | `/import-from-nanopub` skill (`.claude/skills/import-from-nanopub/SKILL.md`) + `docs/nanopub-chain-discovery.md` |
