@@ -143,7 +143,8 @@ ds = xr.Dataset(
             "compression": "none",
         },
     },
-    # Equivalent, without retyping: attrs=healpix_connector.dggs_zarr.dggs_attrs(level)
+    # Nearly equivalent, without retyping: attrs=healpix_connector.dggs_zarr.dggs_attrs(level)
+    # (that helper also sets `Conventions`, which the hand-written dict above omits)
 )
 
 # Write at a single refinement level — store the dataset under a numeric group name

@@ -48,6 +48,33 @@ jobs:
       - name: Run tests
         run: pixi run -e tests test
 
+  # Checks that the library APIs DOMAIN.md and docs/ teach actually exist, with
+  # the parameter names the examples pass. Separate from `test` because it needs
+  # healpix-geo and healpy installed, which are domain dependencies the default
+  # environment deliberately leaves out.
+  #
+  # Maintainer-only, for the same reason as template-drift: a repo created from
+  # this template rewrites DOMAIN.md for its own domain, so the claims table in
+  # scripts/check_doc_apis.py stops describing it. Skipped (neutral, never red)
+  # there rather than failing on docs it no longer matches. The offline half,
+  # tests/test_doc_apis.py, runs everywhere in the `test` job above.
+  doc-apis:
+    runs-on: ubuntu-latest
+    if: github.repository == 'ScienceLiveHub/forrt-replication-template'
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up pixi
+        uses: prefix-dev/setup-pixi@v0.9.6
+        with:
+          pixi-version: v0.68.1
+          environments: docapi
+          locked: true
+          cache: true
+
+      - name: Check the APIs the docs teach
+        run: pixi run -e docapi check-doc-apis
+
   run:
     runs-on: ubuntu-latest
     steps:
