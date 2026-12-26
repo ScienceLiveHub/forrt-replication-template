@@ -14,6 +14,8 @@ from __future__ import annotations
 import ast
 import re
 import sys
+
+import pytest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -26,6 +28,32 @@ def _docs_text(paths: list[str]) -> str:
     return "\n".join((ROOT / p).read_text(encoding="utf-8") for p in paths)
 
 
+# The only doc a derived repo is told to replace wholesale. DOMAIN.md itself says
+# to copy a flavour from docs/domain-flavours/ over it, or write one from
+# _template.md. Everything else under docs/ is template-owned and stays put.
+USER_REPLACEABLE = {"DOMAIN.md"}
+
+
+def _claim_is_live(claim: dict) -> bool:
+    """Does this claim still describe the docs in THIS repo?
+
+    A genomics replication has no healpix-geo in its DOMAIN.md and must not be
+    told its docs are broken -- that is the "monthly red run that nags users"
+    failure the template-drift workflow goes out of its way to avoid.
+
+    Gated on the user-replaceable doc specifically, not on the union. Gating on
+    the union does not work: docs/eopf-zarr-conversion.md is template-owned and
+    goes on mentioning healpix-geo forever, so it would keep a claim alive whose
+    symbols only ever lived in the DOMAIN.md that has just been swapped out.
+    """
+    replaceable = [p for p in claim["documented_in"] if p in USER_REPLACEABLE]
+    if not replaceable:
+        return True  # template-owned docs only; always check these
+    text = _docs_text(replaceable)
+    module = claim["module"].split(".")[0]
+    return module in text or module.replace("_", "-") in text
+
+
 def test_every_claimed_doc_exists():
     for claim in CLAIMS:
         for p in claim["documented_in"]:
@@ -33,14 +61,26 @@ def test_every_claimed_doc_exists():
 
 
 def test_claimed_symbols_appear_in_their_docs():
-    """A symbol in the table that no doc mentions is dead weight in the check."""
+    """A symbol in the table that its own docs never mention is dead weight.
+
+    Skipped per claim when the domain has been swapped out from under it: see
+    _claim_is_live. In the shipped template every claim is live, so this is a
+    real check here and silent in a repo that moved to another field.
+    """
+    checked = 0
     for claim in CLAIMS:
+        if not _claim_is_live(claim):
+            continue
         text = _docs_text(claim["documented_in"])
         for attr in claim["must_exist"]:
+            checked += 1
             assert attr in text, (
                 f"{claim['module']}.{attr} is in CLAIMS but appears in none of "
                 f"{claim['documented_in']} -- stale entry, or the doc changed"
             )
+    if not any(_claim_is_live(c) for c in CLAIMS):
+        pytest.skip("no claim matches this repo's docs; DOMAIN.md was swapped for another domain")
+    assert checked, "claims are live but nothing was checked"
 
 
 def test_forbidden_symbols_are_not_taught_for_healpix_geo():
