@@ -34,13 +34,30 @@ Pin every dependency in `pixi.toml` and commit the regenerated `pixi.lock` — p
 
 ### HEALPix is always NESTED, never RING
 
-Every `healpy` call in this domain MUST use `nest=True`. NESTED is the only ordering that supports hierarchical bit-shift refinement (parent = `pix >> 2`, children = `pix << 2 | k`) and is the optimal ordering for zoom-in / zoom-out operations across spatial scales.
+Every HEALPix call in this domain MUST use NESTED ordering. NESTED is the only ordering that supports hierarchical bit-shift refinement (parent = `pix >> 2`, children = `pix << 2 | k`) and is the optimal ordering for zoom-in / zoom-out operations across spatial scales.
+
+For **geographic** data (the typical case here) prefer `healpix-geo` over `healpy`. It does **not**
+mirror healpy's API: there is no `ang2pix` or `pix2ang`, ordering comes from the module you import
+rather than a `nest=` keyword, and resolution is a `depth`, not an `nside`.
 
 ```python
+# Geographic / Earth data — healpix-geo:
+from healpix_geo import nested
+
+cell_ids  = nested.lonlat_to_healpix(lon, lat, depth, ellipsoid="WGS84")
+lon, lat  = nested.healpix_to_lonlat(cell_ids, depth, ellipsoid="WGS84")
+
+# Pure-sphere / astrophysics — healpy:
 hp.ang2pix(nside, theta, phi, nest=True)
 hp.pix2ang(nside, pix, nest=True)
 hp.boundaries(nside, pix, step=N, nest=True)
 ```
+
+Three `healpix-geo` details that bite: resolution is `depth` (`nside = 2**depth`); the default is
+`ellipsoid="sphere"`, so pass `"WGS84"` explicitly and note it is case-sensitive (`"wgs84"`
+raises) while omitting it silently returns a different cell; and `healpix_to_lonlat` returns
+longitude in **[0, 360)**, which silently drops everything west of Greenwich if fed to a
+[-180, 180) grid.
 
 Mixing RING and NESTED in the same workflow makes cell indices incompatible and breaks tile-based / hierarchical operations. Treat NESTED as a project-wide convention, not a per-notebook choice.
 

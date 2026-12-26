@@ -21,7 +21,7 @@ When the user asks Claude to set up a typical analysis, the default tools to sug
 | Marine reanalysis | `copernicusmarine` | credentials at `~/.copernicusmarine/.copernicusmarine-credentials` |
 | Climate Digital Twin (~5 km, **hourly**) | `polytope-client` or `earthkit-data` | Destination Earth Climate DT — needs DestinE Data Lake account. See § Destination Earth Climate DT below before writing a request. |
 | Biodiversity occurrences | `pygbif` | always mint a download DOI per query |
-| HEALPix on geographic data (Earth) | `healpix-geo` (EOPF-DGGS) | **default for biodiversity / climate / EO work** — geo-aware: WGS84 ellipsoidal corrections, cartopy integration, xarray-friendly. Always pass `nest=True` — see below. |
+| HEALPix on geographic data (Earth) | `healpix-geo` (EOPF-DGGS) | **default for biodiversity / climate / EO work** — geo-aware: WGS84 ellipsoidal corrections, cartopy integration, xarray-friendly. Import the `nested` submodule; there is no `nest=` keyword — see below. |
 | HEALPix on pure-sphere (astrophysics, sky maps) | `healpy` | The astrophysics-original library. Theta/phi colatitudes, no CRS. Use only when the data has no terrestrial coordinate system (e.g. CMB, sky surveys). |
 | HEALPix + cartopy visualisation | `healpix-plot` (EOPF-DGGS) | Replaces ad-hoc ang2pix + pcolormesh bridges. |
 | Discrete Global Grid Systems | `xdggs`, `dggrid4py`, `h3`, `rhealpixdggs` | DGGRID v8.41 only (v8.42+ breaks under modern GCC) |
@@ -71,11 +71,17 @@ Every HEALPix call in this domain MUST use NESTED ordering. NESTED is the only o
 
 For **geographic** data (the typical case in this domain — biodiversity, climate, earth observation), prefer `healpix-geo` over `healpy`. `healpix-geo` is geo-aware (WGS84 ellipsoidal corrections, cartopy integration, xarray-friendly); `healpy` is the astrophysics-original library and assumes a pure mathematical sphere.
 
+`healpix-geo` does **not** mirror healpy's API. There is no `ang2pix` or `pix2ang`, ordering is
+chosen by the module you import rather than by a `nest=` keyword, and resolution is a `depth`, not
+an `nside`:
+
 ```python
-# Geographic / Earth data — use healpix-geo (default in this domain):
-import healpix_geo as hg
-hg.ang2pix(nside, lon, lat, nest=True)        # geographic lon/lat, not theta/phi
-hg.pix2ang(nside, pix, nest=True)             # returns geographic lon/lat
+# Geographic / Earth data — use healpix-geo (default in this domain).
+# NESTED comes from the module, not from a keyword argument:
+from healpix_geo import nested
+
+cell_ids  = nested.lonlat_to_healpix(lon, lat, depth, ellipsoid="WGS84")
+lon, lat  = nested.healpix_to_lonlat(cell_ids, depth, ellipsoid="WGS84")
 
 # Pure-sphere / astrophysics — use healpy with nest=True:
 import healpy as hp
@@ -83,6 +89,19 @@ hp.ang2pix(nside, theta, phi, nest=True)
 hp.pix2ang(nside, pix, nest=True)
 hp.boundaries(nside, pix, step=N, nest=True)
 ```
+
+Three details that bite, all of them verified against `healpix-geo` 0.4.1 and 0.5.0 rather than
+recalled:
+
+- **Resolution is `depth`, not `nside`** (`nside = 2**depth`). A depth passed where an nside is
+  meant is off by orders of magnitude, and both are plain integers, so nothing complains.
+- **The default is `ellipsoid="sphere"`.** Pass `ellipsoid="WGS84"` explicitly on every call, and
+  note it is **case-sensitive**: `"wgs84"` raises `ValueError: Operator 'wgs84' not found`.
+  Omitting it entirely does not raise at all, it silently returns a *different cell* — at
+  7.5W 50N, depth 10, the sphere gives 3534306 and WGS84 gives 3534282.
+- **`healpix_to_lonlat` returns longitude in [0, 360)**, not [-180, 180). Feeding that straight
+  into a grid or bounding box specified in [-180, 180) silently drops everything west of
+  Greenwich. Wrap it: `lon = np.where(lon > 180, lon - 360, lon)`.
 
 Mixing RING and NESTED in the same workflow makes cell indices incompatible and breaks tile-based / hierarchical operations. Mixing `healpy` and `healpix-geo` in the same workflow is also a mistake — they index pixels the same way (NESTED is consistent across both), but the coordinate semantics differ (theta/phi vs lon/lat); pick one and stay consistent. Default to `healpix-geo` for any work over Earth's surface.
 
