@@ -43,7 +43,7 @@ snakemake = "*"
 # zarr = "*"                 # Zarr — preferred for arrays >2 GB or cloud-archived (see DOMAIN.md)
 # cdsapi = "*"               # Copernicus Climate Data Store
 # copernicusmarine = "*"     # Copernicus Marine Service
-# healpix-geo = "*"          # HEALPix on geo data — preferred (use nest=True — see DOMAIN.md)
+# healpix-geo = "*"          # HEALPix on geo data — preferred (import the `nested` submodule; see DOMAIN.md)
 # healpy = "*"               # HEALPix on pure-sphere (astrophysics) only
 # rasterio = "*"             # raster I/O
 # geopandas = "*"            # vector I/O

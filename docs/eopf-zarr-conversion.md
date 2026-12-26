@@ -103,11 +103,12 @@ import numpy as np
 import xarray as xr
 import zarr  # v3+
 
-# Compute your HEALPix cell IDs (NESTED ordering — see DOMAIN.md):
-import healpix_geo as hg
+# Compute your HEALPix cell IDs (NESTED ordering — see DOMAIN.md).
+# healpix-geo works in `depth`; GRID4EARTH calls the same number `refinement_level`:
+from healpix_geo import nested
 
-nside = 2**12               # refinement level 12 -> nside = 4096 (~5 km cells)
-level = int(np.log2(nside)) # GRID4EARTH calls this `refinement_level`
+level = 12                  # depth 12 -> nside 4096, ~5 km cells
+nside = 2**level            # only needed if a healpy-style tool asks for one
 
 # Example: the cells covering Iberia at level 12, populated with tasmin/tasmax:
 cell_ids = ...               # int64 array of HEALPix-NESTED cell indices
@@ -172,9 +173,12 @@ ds = ds.dggs.decode()
 print(ds.dggs.grid_info)
 # -> Healpix(level=12, indexing_scheme='nested', ellipsoid='wgs84')
 
-# Convert cell IDs to lon/lat for plotting / further analysis:
+# Convert cell IDs to lon/lat for plotting / further analysis.
+# depth is positional (there is no `level=` keyword) and "WGS84" is case-sensitive:
+import numpy as np
 import healpix_geo.nested as hgn
-lon, lat = hgn.healpix_to_lonlat(ds.cell_ids.values, level=12, ellipsoid="wgs84")
+lon, lat = hgn.healpix_to_lonlat(ds.cell_ids.values, 12, ellipsoid="WGS84")
+lon = np.where(lon > 180, lon - 360, lon)   # healpix-geo returns [0, 360)
 ```
 
 ## What changes vs plain Zarr
