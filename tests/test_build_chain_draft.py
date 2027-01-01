@@ -278,6 +278,24 @@ def test_outcome_uses_version_doi_and_release_date(draft):
     assert out["date"] == "2026-06-26"
 
 
+def test_drafted_completion_date_wins_over_the_release_date(tmp_path, monkeypatch):
+    """The study finished in October; the software was released in November."""
+    monkeypatch.setattr(bcd, "RELEASE_DATE_USED", [])
+    root = _fixture_repo(tmp_path)
+    p = root / "nanopubs" / "drafts" / "05_outcome.md"
+
+    def build():
+        return _step(bcd.build_chain_draft(root, repository="x", commit="y",
+                                           resolve_wikidata=_mock_wikidata), "05_outcome")
+
+    assert build()["prefill"]["date"] == "2026-06-26"
+    assert bcd.RELEASE_DATE_USED == [("05_outcome", "2026-06-26")]   # said, not silent
+    p.write_text(OUTCOME.replace("{{RELEASE_DATE}}", "2026-05-01"))
+    out = build()
+    assert out["prefill"]["date"] == "2026-05-01"
+    assert out["provenance"]["date"].endswith("05_outcome.md")
+
+
 def test_placeholder_tokens_in_draft_fences_are_never_emitted(draft):
     # 05_outcome.md had {{ZENODO_VERSION_DOI}}/{{RELEASE_DATE}} in its fences.
     for s in draft["steps"]:
@@ -661,12 +679,54 @@ def test_only_the_aida_topic_is_concept_typed_in_the_real_templates():
 
 
 def test_untyped_field_resolves_to_the_first_hit(monkeypatch):
-    """No type declared -> existence only; the first search hit is used as-is."""
+    """No type declared -> no class required; the first usable hit is taken and
+    recorded, so the build can show an item nobody chose."""
+    monkeypatch.setattr(bcd, "SEARCHED", [])
     monkeypatch.setattr(bcd, "_wikidata_claims",
-                        lambda *a, **k: pytest.fail("must not type-check an untyped field"))
-    monkeypatch.setattr(bcd, "_wikidata_search",
-                        lambda label, limit, timeout: [{"id": "Q1", "label": "first"}])
+                        lambda *a, **k: pytest.fail("must not require a class here"))
+    monkeypatch.setattr(bcd, "_wikidata_instance_of", lambda qids, **k: {"Q1": {"Q5"}})
+    monkeypatch.setattr(bcd, "_wikidata_search", lambda label, limit, timeout: [
+        {"id": "Q1", "label": "first", "description": "what it is"}])
     assert bcd.resolve_wikidata("ecology")["uri"].endswith("Q1")
+    assert bcd.SEARCHED == [("ecology", "Q1", "first", "what it is")]
+
+
+def test_untyped_field_never_binds_a_surname(monkeypatch):
+    """Real failure: "flood" was resolved to the surname Flood."""
+    hits = [{"id": "Q16869970", "label": "Flood"}, {"id": "Q8068", "label": "flood"}]
+    monkeypatch.setattr(bcd, "_wikidata_search", lambda label, limit, timeout: hits[:limit])
+    monkeypatch.setattr(bcd, "_wikidata_instance_of", lambda qids, **k: {
+        "Q16869970": {"Q101352"}, "Q8068": {"Q8065"}})
+    assert bcd.resolve_wikidata("flood")["uri"].endswith("/Q8068")
+    del hits[1]
+    assert bcd.resolve_wikidata("flood") is None
+
+
+@pytest.mark.parametrize("busy", [
+    {"error": {"code": "cirrussearch-too-busy-error"}}, {"success": 1}])
+def test_a_busy_wikidata_is_retried_then_reported(monkeypatch, capsys, busy):
+    """HTTP 200 with no results in it used to read as "no such item"."""
+    import io
+    import urllib.request
+    monkeypatch.setattr(bcd, "WIKIDATA_WAIT", 0)
+    replies = []
+    monkeypatch.setattr(urllib.request, "urlopen",
+                        lambda req, timeout: io.BytesIO(json.dumps(replies.pop(0)).encode()))
+    replies[:] = [busy, {"search": [{"id": "Q199687"}], "success": 1}]
+    assert bcd._wikidata_search("remote sensing", 7, 5) == [{"id": "Q199687"}]
+    replies[:] = [busy] * bcd.WIKIDATA_ATTEMPTS
+    assert bcd._wikidata_search("remote sensing", 7, 5) == []
+    assert "not a missing item" in capsys.readouterr().err
+    replies[:] = [{"search": [], "success": 1}]          # a real no-match: one call, no alarm
+    assert bcd._wikidata_search("zzqxv", 7, 5) == []
+    assert capsys.readouterr().err == ""
+
+
+def test_untyped_field_is_empty_when_types_cannot_be_checked(monkeypatch):
+    monkeypatch.setattr(bcd, "_wikidata_search",
+                        lambda label, limit, timeout: [{"id": "Q16869970", "label": "Flood"}])
+    monkeypatch.setattr(bcd, "_wikidata_get", lambda params, timeout: None)
+    assert bcd.resolve_wikidata("flood") is None
 
 
 def test_concept_field_skips_non_classes_and_takes_the_first_class(monkeypatch):

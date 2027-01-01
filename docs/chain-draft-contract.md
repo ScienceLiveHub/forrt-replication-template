@@ -135,10 +135,10 @@ gives none, is suggested as `<org>-<repo>-<step>` (from `CITATION.cff`'s
 
 **Wikidata concept fields** (`04_study.keywordSelection`/`disciplineSelection`,
 `02_aida.topic`, `08_synthesis.topicSelection`) need a `{uri, label}` — but the
-draft records only plain labels. The producer resolves each label to a Wikidata
-QID at build time (one `wbsearchentities` call per label; this is the producer's
-only network use, and it degrades to leaving the field empty if Wikidata is
-unreachable). `disciplineSelection` is a single object; the rest are arrays.
+draft records text. Written as `label (Q…)`, that item is fetched and used. A bare
+label is searched at build time, skipping names and disambiguation pages, and the
+item found is printed for confirmation. This is the producer's only network use; it
+retries, then leaves the field empty and says so if Wikidata is unreachable. `disciplineSelection` is a single object; the rest are arrays.
 
 ## Carry-forward topology
 
@@ -279,7 +279,7 @@ field would let the author name the figure explicitly and have it signed.
 | `01_quote.paper`, `03_claim.source`, `06_citation.cited` (paper DOI) | `CITATION.cff` → `references` (`type: article`) → `doi` |
 | `05_outcome.repo`, `07_research_software.software` (version DOI) | `CITATION.cff` → `identifiers` → the **Version DOI** entry |
 | `07_research_software` SWHID | `CITATION.cff` → `identifiers` (`type: swh`) |
-| `05_outcome.date`, `08_synthesis` date | `CITATION.cff` → `date-released` |
+| `05_outcome.date`, `08_synthesis` date | the draft's completion date; falls back to `CITATION.cff` → `date-released`, with a warning |
 | `*.label` | derived from `CITATION.cff` `title` / the drafted content |
 | `quotation`, `comment`, `aida`, `scope`, `methodology`, `deviation`, `conclusion`, `evidence`, `limitations`, … (drafted content) | `nanopubs/drafts/0X_*.md` (authored by the `nanopub-drafter` agent during the replication) |
 | `carry_forward` fields, `published_uri` | `nanopubs/PUBLISHED.md` |

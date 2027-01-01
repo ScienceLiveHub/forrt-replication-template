@@ -93,7 +93,7 @@ There are no other substantive fields below "Source URI" — only a "publish as 
 | Describe what part of the claim is reproduced/replicated | textarea, **required** | The **scope** of the claim being tested (which aspect, what's in/out of scope). NOT methodology. NOT results. See `docs/pico-study-outcome-levels.md`. |
 | Describe how the claim is reproduced/replicated | textarea, **required** | The **method** in plain prose. NOT exact numerical results. |
 | Describe any deviations from original methodology | textarea, **optional** | What's different from the original method. **Verify against the actual code first** — see `docs/verify-before-drafting.md`. |
-| Search keywords (Wikidata) | multi-select Wikidata search, **optional** | Topic Q-ids — provide search labels rather than QIDs. |
+| Search keywords (Wikidata) | multi-select Wikidata search, **optional** | Topic Q-ids — draft as `label (Q…)`, QID looked up, never recalled. |
 | Search discipline (Wikidata) | search Wikidata, **optional** | Academic discipline Q-ids. |
 
 ---
@@ -206,7 +206,7 @@ Form heading: *"Science Live Research Synthesis — Synthesise findings across m
 | Limitations of the synthesis | textarea, **required** | Caveats: what was not tested, what might not generalise. |
 | Completion date | date picker, **required** | ISO format. |
 | Supporting sources (nanopub or other URIs) | repeatable group, **required** ≥1 | Each entry is a URL — typically the FORRT Outcome URIs being synthesised, but any nanopub or URL works. |
-| Search topics (Wikidata) | multi-select Wikidata search, **optional** | Provide labels, not QIDs. |
+| Search topics (Wikidata) | multi-select Wikidata search, **optional** | Draft as `label (Q…)`, QID looked up, never recalled. |
 
 Use this template to **bind multiple parallel FORRT chains together** under one cross-cutting conclusion. Typical use: when three Outcomes from three independent chains test different facets of a shared underlying property, the Synthesis is the meta-publication that names the shared property and lists actionable practitioner guidance.
 
@@ -217,6 +217,6 @@ Use this template to **bind multiple parallel FORRT chains together** under one 
 1. **Always check this file first** before drafting nanopub content.
 2. **Field-by-field drafts** — produce text that maps 1:1 to the form, not free-form bundles.
 3. **Verify content** — verbatim quotes from the paper PDF; methodology from actual code; numbers from actual results.
-4. **Wikidata fields = give search labels, not QIDs.** QIDs from memory are often wrong (mismatched item) — labels are what's actionable in the platform's UI.
+4. **Wikidata fields = `label (Q…)`, with the QID looked up in this session.** A QID from memory is often the wrong item; a bare label is resolved by search, which can also return the wrong one ("flood" finds the surname Flood first). Naming the QID you checked is what makes the signed item the one you chose.
 5. **Atomic AIDA** — one empirical finding per AIDA sentence. Split if "and" links two findings.
 6. **Layer separation** — PICO is the question, Study is the design (scope + method), Outcome is the result. Don't conflate. See `docs/pico-study-outcome-levels.md`.

@@ -70,7 +70,7 @@ What's different from the original method. Verify against the actual code, don't
 <!-- field: keyword -->
 ### Search keywords (Wikidata) (search/select, optional)
 
-Provide labels (not QIDs) — the Wikidata search picks up labels.
+Write each as `label (Q…)`, with the QID looked up on Wikidata, never recalled. A bare label is resolved by search, which can return the wrong sense ("flood" finds the surname Flood first).
 
 - _Label 1: ___
 - _Label 2: ___
@@ -78,7 +78,7 @@ Provide labels (not QIDs) — the Wikidata search picks up labels.
 <!-- field: discipline -->
 ### Search discipline (Wikidata) (search/select, optional)
 
-Provide labels.
+As above: `label (Q…)`.
 
 - _Discipline label: ___
 
