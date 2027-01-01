@@ -272,6 +272,34 @@ Because the choice is inferred from filenames rather than stated by the author,
 it is a sensible default and not a permanent contract — a future FORRT template
 field would let the author name the figure explicitly and have it signed.
 
+## The sample check
+
+The Outcome draft carries one line that is not published:
+
+```
+<!-- sample: results/scenes.csv -->
+<!-- sample: none — daily grid, every day 1982–2016 -->
+```
+
+It names the file with one row per date, site or record behind the headline
+number, or says why there is none. Once the Outcome has a conclusion, the
+producer **stops** without writing anything if the line is missing or empty, if
+`none` has no reason, or if the file does not exist or is not in git. An Outcome
+that is already published is not asked.
+
+It then prints the file's row count and first and last date, and compares every
+period in the Study and Outcome. One that shares only one end with the sample is
+marked `CHECK`, because that is what a mis-stated sample looks like; the rest are
+listed on one line. It also says so if the Outcome never states the row count.
+
+- Dates must be ISO (`2017-06-01`), in a column called `date`; failing that, the
+  first column holding only ISO dates is used.
+- Periods are compared at the precision they are written in, so "2017–2019"
+  agrees with a sample starting on 1 June 2017 and "September 2017 – August 2019"
+  does not. Only English month names are read.
+- The comparison warns and never blocks, because a draft can rightly mention other periods,
+  such as the paper's own. It cannot tell whether the file itself is right.
+
 ## Value sources (what the producer fills from where)
 
 | Field(s) | Source |

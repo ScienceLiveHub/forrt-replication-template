@@ -113,6 +113,7 @@ Exit: `snakemake --cores 1` runs end-to-end on a fresh checkout.
 
 - The headline number from the original paper has been compared against the replication's number.
 - One main figure (`figures/main_result.png`) shows the comparison.
+- The list of dates, sites or records behind the headline number is committed (any file name), and the `sample:` line in `nanopubs/drafts/05_outcome.md` names it, or says `none` and why. `build-chain-draft` stops without it.
 - The result has been honestly characterised: validated, partially supported, or contradicted (`docs/claim-type-vocabulary.md`). Negative results are publishable; overclaiming is not (`DOMAIN.md` § Scientific validity standard).
 
 Exit: `nanopubs/drafts/05_outcome.md` is written with the conclusion sentence, the supporting numerical evidence, and the limitations.

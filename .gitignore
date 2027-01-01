@@ -52,7 +52,7 @@ notebooks/figures/
 # Reference / external archives
 reference/
 
-# Results — large numerical outputs (commit only summary CSVs you reference in figures)
+# Results — large numerical outputs (commit summary CSVs, and the list of dates, sites or records behind the headline number)
 results/raw/
 
 # Docker

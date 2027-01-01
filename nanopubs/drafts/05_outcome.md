@@ -4,6 +4,10 @@
 >
 > **Verify the actual numerical results first** by reading `results/` and `notebooks/03_analysis.py`. Don't quote numbers from memory. See `docs/verify-before-drafting.md`.
 
+> **Say what the headline number was computed on**, in the line below (it is not published). Name the committed file with one row per date, site or record, whatever it is called, e.g. `results/scenes.csv`. If there is no such list, write `none` and why, e.g. `none — daily grid, every day 1982–2016`. `pixi run build-chain-draft` stops until this is filled in, and compares the file with the periods you state.
+
+<!-- sample:  -->
+
 ## Field-by-field draft
 
 <!-- field: outcome -->

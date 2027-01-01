@@ -20,6 +20,7 @@ The source and the retrieval command for every value type:
 |---|---|---|
 | Quoted text (Quote step) | the paper PDF in `paper/` | `Read` the PDF, then **`verify_quote(pdf_path, quotation)`** — it proves the sentence is there and returns the page, offsets and the file's SHA-256 |
 | Numbers — conclusion, evidence, intervals (Outcome) | the files in `results/` | `Read` the file; copy the number, never reconstruct it |
+| Period, sample size, places (Study, Outcome) | the sample file: one row per date, site or record behind the headline number, whatever it is called | `Read` it: count the rows, take the first and last date. Never from a comment, a docstring or the paper. Name it in the `sample:` line of `05_outcome.md`. Write `none — <reason>` only when the study has no such list (a grid, a continuous series); if a list existed but was not kept, stop and ask for it |
 | Methodology, framework, hyperparameters (Study) | `notebooks/03_analysis.py` | `Read` the code; don't extrapolate |
 | Upstream step URIs (AIDA→Quote, Claim→AIDA, …) | `nanopubs/PUBLISHED.md` | `Read` it; copy the exact URI |
 | **Every field name and its constraints** | the live template | **`template_fields(step)`** — real field ids, required flags, and the regex where the length caps actually live |
@@ -46,8 +47,8 @@ Steps 3–6 below are this rule applied in order. If you ever catch yourself typ
    - If none are on disk, something went wrong with the cleanup — stop and ask the user.
 
 2. **Run the pre-flight checklist** in `docs/forrt-form-fields.md` § Pre-flight checklist. If the relevant template's structure is undocumented, stop and ask the user for a screenshot.
-3. **Read the primary artefacts** and copy their values (rows 1–4 of the table): the paper PDF for the quote, `results/` for the numbers, `notebooks/03_analysis.py` for the methodology, `nanopubs/PUBLISHED.md` for upstream URIs. Verbatim; see `docs/verify-before-drafting.md`.
-4. **Resolve every typed value against its source, with a live call in this session** (rows 5–10). Not "search Wikidata" as a mental act — run the tool and read the response. If it does not resolve, stop and ask.
+3. **Read the primary artefacts** and copy their values (rows 1–5 of the table): the paper PDF for the quote, `results/` for the numbers, `notebooks/03_analysis.py` for the methodology, `nanopubs/PUBLISHED.md` for upstream URIs. Verbatim; see `docs/verify-before-drafting.md`.
+4. **Resolve every typed value against its source, with a live call in this session** (rows 6–11). Not "search Wikidata" as a mental act — run the tool and read the response. If it does not resolve, stop and ask.
    - **Field names and constraints first**: `template_fields(step)`. Never write a field name you have not seen returned. The length caps live in each field's `regex` — the Quote's `quotation` is `{5,500}` and its `comment` is `{5,800}` — not in any prose doc, which is why prose docs drift from them.
    - **Wikidata `topic`** (AIDA *about* — the field whose template declares `owl:Class` as its type): `wikidata_lookup(query="<term>", expected_type="<class QID>")`. Each candidate comes back with its real `P31`/`P279` statements and a `typeMatches` flag. **Accept** a class/concept, which is what `owl:Class` means; **reject** an instance of a work, a person, a place, or a disambiguation page. Untyped search returns all of these mixed together — for `atmospheric river` it returns the concept (`Q4817119`), a *painting*, and a *scholarly article*; only the first is a valid topic. The tool marks them but does not choose: picking the right sense is yours.
    - **Wikidata `discipline` / `keywords` / `subject`** (the fields whose template declares *only* a plain search, no type): `wikidata_lookup(query="<term>")` with no `expected_type`, and read the candidates' descriptions to pick the right sense. The first hit is often wrong: "flood" returns the *surname* Flood (`Q16869970`) before the phenomenon (`Q8068`). The template imposes no type here, so a non-class such as a satellite mission is fine.
@@ -126,6 +127,7 @@ Example: drafting the FORRT Replication Study's *Methodology* field for a bumble
 - **Don't ship an AIDA without running the pre-write checklist above.** Mixed-layer AIDAs are the most common drafting failure; the checklist is non-negotiable.
 - **Don't report evidence selectively.** When you compare methods, give every class or stratum for both, including the ones that weaken the claim. Say when the original value falls outside your confidence interval.
 - **Don't explain a gap away.** "Within the combined uncertainty" and similar need an analysis in `results/` that shows it. Otherwise list possible causes and say they were not separated.
+- **Don't hide a shared sample.** If any date, site or record in the sample file is also in the paper's own sample, say so in the Outcome.
 - **Don't interpret undefined codes.** If the source does not say what a class code means, report the code and say so.
 - **Don't mix domain-specific abbreviations** (e.g. "pp") into nanopub prose — see `DOMAIN.md`.
 - **Don't invent a typed value from memory** — a Wikidata topic, a QID, an ORCID, a DOI, or a restricted-choice option. Resolve it against its declared source (step 4) or stop and ask. The wizard publishes the draft's values without a human dropdown to catch a wrong one.

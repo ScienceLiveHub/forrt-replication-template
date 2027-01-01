@@ -69,3 +69,18 @@ RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 # })
 # summary.to_csv(RESULTS_DIR / "summary.csv", index=False)
 # print(summary)
+
+# %% [markdown]
+# ## Persist the sample
+#
+# Save what the headline number was computed on: one row per date, site or
+# record, after every filter. Any file name will do, and it can be written by
+# another script if the analysis runs elsewhere. Commit it and name it in the
+# `sample:` line of `nanopubs/drafts/05_outcome.md`; `pixi run build-chain-draft`
+# stops without it. Grids and continuous series can say `none` and why.
+
+# %%
+# Example (ISO dates, in a column called `date`):
+# sample = clean[["date", "site"]]
+# sample.to_csv(RESULTS_DIR / "sample.csv", index=False)
+# print(len(sample), sample["date"].min(), sample["date"].max())
