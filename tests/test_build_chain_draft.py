@@ -936,6 +936,7 @@ def _sample(root: Path, body: str) -> None:
     (root / "results" / "sample.csv").write_text(body)
 
 
+NAMED = "<!-- sample: results/sample.csv -->"
 PAIRS = "date,site\n2019-08-10,a\n2017-06-01,a\n2018-01-27,b\n"
 
 
@@ -953,7 +954,8 @@ def test_stated_periods_are_read_at_their_own_precision(text, expected):
 
 @pytest.mark.parametrize("text", [
     "https://example.org/2017-2019/x", "10.5281/zenodo.2017-2019", "1984/85–2016/17",
-    "kappa 0.864–0.913", "August 2019", "cells of 1000-2000 m"])
+    "kappa 0.864–0.913", "August 2019", "cells of 1000-2000 m",
+    "in 1987 and 2017", "April to 1969"])
 def test_stated_periods_ignores_what_is_not_a_period(text):
     assert bcd.stated_periods(text) == []
 
@@ -961,7 +963,7 @@ def test_stated_periods_ignores_what_is_not_a_period(text):
 def test_sample_report_flags_a_period_the_data_contradicts(tmp_path):
     _sample(tmp_path, PAIRS)
     out = bcd.sample_report(tmp_path, _steps(
-        "Scenes from September 2017 – August 2019.", "3 pairs, 2017–2019."))
+        "Scenes from September 2017 – August 2019.", "3 pairs, 2017–2019."), NAMED)
     assert "3 rows" in out[0] and "2017-06-01 to 2019-08-10" in out[0]
     assert len(out) == 2
     assert "04_study.methodology" in out[1] and "September 2017" in out[1]
@@ -971,7 +973,7 @@ def test_sample_report_separates_likely_mistakes_from_other_periods(tmp_path):
     _sample(tmp_path, PAIRS)
     wrong = "September 2017 to August 2019"
     out = bcd.sample_report(tmp_path, _steps(
-        f"Scenes from {wrong}.", f"3 pairs, {wrong}; the paper used 2015-2016."))
+        f"Scenes from {wrong}.", f"3 pairs, {wrong}; the paper used 2015-2016."), NAMED)
     assert len(out) == 3
     assert "CHECK" in out[1] and "04_study.methodology, 05_outcome.conclusion" in out[1]
     assert "CHECK" not in out[2] and "2015-2016" in out[2]
@@ -979,35 +981,69 @@ def test_sample_report_separates_likely_mistakes_from_other_periods(tmp_path):
 
 def test_sample_report_is_quiet_when_the_draft_agrees(tmp_path):
     _sample(tmp_path, PAIRS)
-    out = bcd.sample_report(tmp_path, _steps("", "3 pairs, June 2017 to August 2019."))
+    out = bcd.sample_report(tmp_path, _steps("", "3 pairs, June 2017 to August 2019."), NAMED)
     assert len(out) == 1
 
 
 def test_sample_report_flags_a_missing_count(tmp_path):
     _sample(tmp_path, PAIRS)
-    out = bcd.sample_report(tmp_path, _steps("", "37 pairs, 0.3 apart, 2017–2019."))
+    out = bcd.sample_report(tmp_path, _steps("", "37 pairs, 0.3 apart, 2017–2019."), NAMED)
     assert any("never states 3" in line for line in out)
 
 
-def test_sample_report_says_when_the_file_is_missing(tmp_path):
-    assert "is missing" in bcd.sample_report(tmp_path, _steps("", "Confirmed."))[0]
+@pytest.mark.parametrize("draft, why", [
+    ("# Outcome", "does not say"),
+    ("<!-- sample:  -->", "does not say"),
+    ("<!-- sample: none -->", "needs a reason"),
+    ("<!-- sample: none — -->", "needs a reason"),
+    ("<!-- sample: results/lost.csv -->", "does not exist"),
+])
+def test_a_drafted_outcome_must_say_what_it_was_computed_on(tmp_path, draft, why):
+    with pytest.raises(SystemExit, match=why):
+        bcd.sample_report(tmp_path, _steps("", "Confirmed."), draft)
 
 
-def test_sample_report_is_silent_before_the_outcome_is_drafted(tmp_path):
-    assert bcd.sample_report(tmp_path, _steps("2017–2019", "")) == []
+def test_none_with_a_reason_is_accepted(tmp_path):
+    out = bcd.sample_report(tmp_path, _steps("", "Confirmed, 1982–2016."),
+                            "<!-- sample: none — daily grid, every day 1982–2016 -->")
+    assert len(out) == 1 and "daily grid" in out[0]
 
 
-def test_sample_report_flags_an_uncommitted_file(tmp_path):
+def test_sample_is_not_asked_for_before_drafting_or_after_publishing(tmp_path):
+    assert bcd.sample_report(tmp_path, _steps("2017–2019", ""), "") == []
+    steps = _steps("", "Confirmed.")
+    steps[1]["published_uri"] = "https://w3id.org/sciencelive/np/RAx"
+    assert bcd.sample_report(tmp_path, steps, "") == []
+
+
+def test_a_sample_git_ignores_stops_the_build(tmp_path):
     import subprocess
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / ".gitignore").write_text("data/*\n")
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "pairs.csv").write_text(PAIRS)
     _sample(tmp_path, PAIRS)
-    steps = _steps("", "3 pairs, 2017–2019.")
-    assert any("not committed" in line for line in bcd.sample_report(tmp_path, steps))
     subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
-    assert not any("not committed" in line for line in bcd.sample_report(tmp_path, steps))
+    steps = _steps("", "3 pairs, 2017–2019.")
+    with pytest.raises(SystemExit, match="not in git"):
+        bcd.sample_report(tmp_path, steps, "<!-- sample: data/pairs.csv -->")
+    assert len(bcd.sample_report(tmp_path, steps, NAMED)) == 1
+
+
+def test_a_stopped_build_writes_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(bcd, "build_chain_draft", lambda *a, **k: {
+        "steps": _steps("", "Confirmed."), "source": {}, "chain_shape": "x"})
+    with pytest.raises(SystemExit, match="does not say"):
+        bcd.main(["--repo-root", str(tmp_path), "-o", str(tmp_path / "out.json")])
+    assert not (tmp_path / "out.json").exists()
+
+
+def test_the_shipped_outcome_skeleton_asks_for_the_sample():
+    text = (ROOT / "nanopubs" / "drafts" / "05_outcome.md").read_text()
+    assert len(bcd.SAMPLE_LINE_RE.findall(text)) == 1
 
 
 def test_sample_without_dates_is_only_counted(tmp_path):
     _sample(tmp_path, "site_id\n2001\n2002\n")
     assert bcd.read_sample(tmp_path / "results" / "sample.csv") == (2, None, None, None)
-    assert len(bcd.sample_report(tmp_path, _steps("2011–2015", "2 sites."))) == 1
+    assert len(bcd.sample_report(tmp_path, _steps("2011–2015", "2 sites."), NAMED)) == 1

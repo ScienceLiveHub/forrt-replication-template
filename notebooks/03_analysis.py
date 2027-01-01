@@ -74,8 +74,10 @@ RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 # ## Persist the sample
 #
 # Save what the headline number was computed on: one row per date, site or
-# record, after every filter. Commit it. The nanopub drafts take their period
-# and sample size from this file, and `pixi run build-chain-draft` compares them.
+# record, after every filter. Any file name will do, and it can be written by
+# another script if the analysis runs elsewhere. Commit it and name it in the
+# `sample:` line of `nanopubs/drafts/05_outcome.md`; `pixi run build-chain-draft`
+# stops without it. Grids and continuous series can say `none` and why.
 
 # %%
 # Example (ISO dates, in a column called `date`):

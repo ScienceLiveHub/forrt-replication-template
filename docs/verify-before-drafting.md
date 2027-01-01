@@ -43,7 +43,7 @@ Before drafting the **Methodology** or **Deviations** fields of a FORRT Replicat
 1. **Read the main reproduction script** in `notebooks/` (typically `03_analysis.py` or whichever notebook produces the headline statistic).
 2. **Read the config files** the script loads, if any.
 3. **Read the actual numerical outputs** in `results/` (parquet/CSV/JSON files). Quote the numbers from there, not from memory.
-4. **Take the period, the sample size and the places from `results/sample.csv`** — one row per date, site or record behind the headline number. Never from a code comment, a docstring or the paper. If any of them is also in the paper's own sample, say so in the Outcome.
+4. **Take the period, the sample size and the places from the sample file** — one row per date, site or record behind the headline number, named in the `sample:` line of `05_outcome.md`. If the study has no such list, that line says `none` and why, and the period comes from the code that selects the data. Never from a code comment, a docstring or the paper. If any of them is also in the paper's own sample, say so in the Outcome.
 5. **Only then write the Methodology and Deviations fields.**
 
 The Quote / AIDA / Claim levels can be drafted from the paper alone, but the Study / Outcome levels are about *what the replication did*, so they must be grounded in *what the code actually does*.

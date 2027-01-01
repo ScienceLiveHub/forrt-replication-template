@@ -12,7 +12,7 @@ Your job is to port the original paper's analysis into the standard 4-notebook p
 |---|---|
 | `01_data_download.py` | Fetches all input data — never assume data exists locally. |
 | `02_data_clean.py` | Tidies raw data into analysis-ready format. |
-| `03_analysis.py` | Computes the headline statistic. Also writes `results/sample.csv`: one row per date, site or record it was computed on, after every filter. |
+| `03_analysis.py` | Computes the headline statistic. Also writes to `results/` the list it was computed on: one row per date, site or record, after every filter. |
 | `04_figures.py` | Produces the main figure. |
 
 The pipeline must run end-to-end via `snakemake --cores 1` on a fresh checkout.

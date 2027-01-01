@@ -1053,9 +1053,12 @@ def _git(repo_root: Path, *args: str, default: str = "") -> str:
 
 
 # --- the sample behind the headline number ---------------------------------
-# One row per date / site / record used. Without it a wrong period in the Study
-# or Outcome cannot be noticed: the total survives in results/, the dates do not.
-SAMPLE_FILE = "results/sample.csv"
+# The Outcome draft names the committed file listing the dates / sites / records
+# used, under whatever name the study gave it, or says why there is none. Without
+# it a wrong period cannot be noticed: the total survives in results/, the dates
+# do not. Asked for in the draft because every study fills that in, whereas
+# analyses do not all run in notebooks/03_analysis.py.
+SAMPLE_LINE_RE = re.compile(r"<!--\s*sample:[ \t]*(.*?)\s*-->", re.S)
 SAMPLE_STEPS = ("04_study", "05_outcome")
 
 _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun",
@@ -1067,7 +1070,7 @@ _WHEN = (rf"(?:(?:\d{{1,2}}\s+)?{_MONTH}\s+{_YEAR}"
          rf"|{_YEAR}-(?:0[1-9]|1[0-2])(?:-\d{{2}})?(?!\d)|{_YEAR})")
 _PERIOD_RE = re.compile(
     rf"(?<![\w/.-])({_WHEN}|(?:\d{{1,2}}\s+)?{_MONTH})"
-    rf"(?:\s*[-–—]\s*|\s+(?:to|until|through|and)\s+)({_WHEN})(?![\w/])", re.I)
+    rf"(?:\s*[-–—]\s*|\s+(?:to|until|through|(and))\s+)({_WHEN})(?![\w/])", re.I)
 _ISO_RE = re.compile(r"^\d{4}(-\d{2}(-\d{2})?)?(?=$|[T ])")
 
 
@@ -1084,9 +1087,14 @@ def _iso(when: str) -> str:
 def stated_periods(text: str) -> list[tuple[str, str, str]]:
     """Every ``start – end`` period in prose, as (as written, start, end)."""
     found = []
-    for m in _PERIOD_RE.finditer(_URL_RE.sub(" ", text)):
-        start, end = m.groups()
+    text = _URL_RE.sub(" ", text)
+    for m in _PERIOD_RE.finditer(text):
+        start, joined_by_and, end = m.groups()
+        if joined_by_and and not re.search(r"\bbetween\s+$", text[:m.start()], re.I):
+            continue                                # "in 1987 and 2017" is two years
         if not re.search(_YEAR, start):             # "June–August 2017"
+            if not re.search(_MONTH, end, re.I):
+                continue
             start = f"{start} {re.search(_YEAR, end).group()}"
         found.append((m.group(), _iso(start), _iso(end)))
     return found
@@ -1109,24 +1117,49 @@ def read_sample(path: Path) -> tuple[int, str | None, str | None, str | None]:
     return len(rows), None, None, None
 
 
-def sample_report(root: Path, steps: list[dict]) -> list[str]:
-    """Lines comparing the sample file with the periods and count that the Study
-    and Outcome state. Advisory: a draft may rightly mention other periods."""
-    text = {s["step"]: {k: v for k, v in s["prefill"].items() if isinstance(v, str)}
-            for s in steps if s["step"] in SAMPLE_STEPS}
-    if not text.get("05_outcome", {}).get("conclusion"):
-        return []                                   # nothing drafted to compare yet
-    path = root / SAMPLE_FILE
+def sample_source(root: Path, outcome_draft: str) -> tuple[Path | None, str]:
+    """(file, its name in the draft), or (None, reason) when the study has no list.
+    Stops the build if the draft says neither, or names a file others cannot get."""
+    m = SAMPLE_LINE_RE.search(outcome_draft)
+    value = m.group(1).strip().strip("`") if m else ""
+    how = ("In 05_outcome.md, write\n"
+           "    <!-- sample: results/your_file.csv -->\n"
+           "naming the committed file with one row per date, site or record behind the "
+           "headline number, or\n"
+           "    <!-- sample: none — why there is no such list -->")
+    if not value:
+        raise SystemExit(f"Sample: the Outcome draft does not say what the headline "
+                         f"number was computed on. {how}")
+    none = re.match(r"none\b[\s:,.–—-]*(.*)", value, re.I | re.S)
+    if none:
+        if not none.group(1):
+            raise SystemExit(f"Sample: 'none' needs a reason. {how}")
+        return None, none.group(1)
+    path = root / value
     if not path.is_file():
-        return [f"Sample: {SAMPLE_FILE} is missing, so the periods and counts in the "
-                f"Study and Outcome were not checked. Write one row per date, site or "
-                f"record behind the headline number, and commit it."]
+        raise SystemExit(f"Sample: {value}, named in the Outcome draft, does not exist. {how}")
+    if _git(root, "rev-parse", "--git-dir") and not _git(root, "ls-files", "--", value):
+        raise SystemExit(f"Sample: {value} is not in git, so nobody else can check it. "
+                         f"`git add` it, moving it out of an ignored folder such as "
+                         f"data/ if needed.")
+    return path, value
+
+
+def sample_report(root: Path, steps: list[dict], outcome_draft: str) -> list[str]:
+    """Lines comparing the sample with the periods and count that the Study and
+    Outcome state. Advisory: a draft may rightly mention other periods."""
+    text = {s["step"]: {k: v for k, v in s["prefill"].items() if isinstance(v, str)}
+            for s in steps if s["step"] in SAMPLE_STEPS and not s.get("published_uri")}
+    if not text.get("05_outcome", {}).get("conclusion"):
+        return []                       # not drafted yet, or already published
+    path, named = sample_source(root, outcome_draft)
+    if path is None:
+        return [f"Sample: none — {named}. Periods and counts were not checked."]
+    if path.suffix.lower() != ".csv":
+        return [f"Sample: {named} is not a CSV, so periods and counts were not checked."]
     n, col, first, last = read_sample(path)
-    lines = [f"Sample: {n} rows in {SAMPLE_FILE}"
+    lines = [f"Sample: {n} rows in {named}"
              + (f", {first} to {last} (column {col!r})." if col else ", no date column.")]
-    if _git(root, "rev-parse", "--git-dir") and not _git(root, "ls-files", SAMPLE_FILE):
-        lines.append(f"Sample: {SAMPLE_FILE} is not committed — nobody else can check "
-                     f"the sample until it is.")
     outcome = " ".join(text["05_outcome"].values())
     if not re.search(rf"(?<![\d.,]){n}(?![\d]|[.,]\d)", re.sub(r"(?<=\d),(?=\d{3})", "", outcome)):
         lines.append(f"Sample: the Outcome never states {n}, the number of rows in the "
@@ -1180,6 +1213,9 @@ def main(argv: list[str] | None = None) -> int:
     drafts_dir = Path(args.drafts_dir).resolve() if args.drafts_dir else None
     draft = build_chain_draft(root, repository=repo_url, commit=commit,
                               drafts_dir=drafts_dir)
+    outcome = (drafts_dir or root / "nanopubs" / "drafts") / "05_outcome.md"
+    sample_lines = sample_report(root, draft["steps"],       # may stop, before writing
+                                 outcome.read_text() if outcome.exists() else "")
     out = Path(args.out) if args.out else root / "nanopubs" / "chain-draft.json"
     out.write_text(json.dumps(draft, indent=2, ensure_ascii=False) + "\n")
 
@@ -1216,7 +1252,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Date: {step} has no completion date in its draft, so the release "
               f"date {date} from CITATION.cff was used. Write the date the study "
               f"finished in the draft if it differs.", file=sys.stderr)
-    for line in sample_report(root, draft["steps"]):
+    for line in sample_lines:
         print(line, file=sys.stderr)
     problems = len(UNRESOLVED) + len(EMPTY_WIKIDATA) + len(MISLABELLED)
     if problems:
