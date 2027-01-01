@@ -69,3 +69,16 @@ RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 # })
 # summary.to_csv(RESULTS_DIR / "summary.csv", index=False)
 # print(summary)
+
+# %% [markdown]
+# ## Persist the sample
+#
+# Save what the headline number was computed on: one row per date, site or
+# record, after every filter. Commit it. The nanopub drafts take their period
+# and sample size from this file, and `pixi run build-chain-draft` compares them.
+
+# %%
+# Example (ISO dates, in a column called `date`):
+# sample = clean[["date", "site"]]
+# sample.to_csv(RESULTS_DIR / "sample.csv", index=False)
+# print(len(sample), sample["date"].min(), sample["date"].max())

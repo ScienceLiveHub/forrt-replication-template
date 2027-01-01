@@ -113,6 +113,7 @@ Exit: `snakemake --cores 1` runs end-to-end on a fresh checkout.
 
 - The headline number from the original paper has been compared against the replication's number.
 - One main figure (`figures/main_result.png`) shows the comparison.
+- `results/sample.csv` is committed: one row per date, site or record behind the headline number. Periods and sample sizes in the drafts come from it.
 - The result has been honestly characterised: validated, partially supported, or contradicted (`docs/claim-type-vocabulary.md`). Negative results are publishable; overclaiming is not (`DOMAIN.md` § Scientific validity standard).
 
 Exit: `nanopubs/drafts/05_outcome.md` is written with the conclusion sentence, the supporting numerical evidence, and the limitations.

@@ -33,6 +33,7 @@ Run (offline, no special deps beyond ruamel.yaml which CITATION.cff needs):
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import re
 import subprocess
@@ -1051,6 +1052,113 @@ def _git(repo_root: Path, *args: str, default: str = "") -> str:
         return default
 
 
+# --- the sample behind the headline number ---------------------------------
+# One row per date / site / record used. Without it a wrong period in the Study
+# or Outcome cannot be noticed: the total survives in results/, the dates do not.
+SAMPLE_FILE = "results/sample.csv"
+SAMPLE_STEPS = ("04_study", "05_outcome")
+
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun",
+           "jul", "aug", "sep", "oct", "nov", "dec")
+_MONTH = (r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|"
+          r"Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?")
+_YEAR = r"(?:1[6-9]|20)\d{2}"
+_WHEN = (rf"(?:(?:\d{{1,2}}\s+)?{_MONTH}\s+{_YEAR}"
+         rf"|{_YEAR}-(?:0[1-9]|1[0-2])(?:-\d{{2}})?(?!\d)|{_YEAR})")
+_PERIOD_RE = re.compile(
+    rf"(?<![\w/.-])({_WHEN}|(?:\d{{1,2}}\s+)?{_MONTH})"
+    rf"(?:\s*[-–—]\s*|\s+(?:to|until|through|and)\s+)({_WHEN})(?![\w/])", re.I)
+_ISO_RE = re.compile(r"^\d{4}(-\d{2}(-\d{2})?)?(?=$|[T ])")
+
+
+def _iso(when: str) -> str:
+    """A written date as an ISO prefix, no more precise than it was written."""
+    if re.match(r"\d{4}", when):
+        return when
+    m = re.match(rf"(?:(\d{{1,2}})\s+)?([A-Za-z]+)\.?\s+({_YEAR})", when)
+    day, month, year = m.groups()
+    out = f"{year}-{_MONTHS.index(month[:3].lower()) + 1:02d}"
+    return f"{out}-{int(day):02d}" if day else out
+
+
+def stated_periods(text: str) -> list[tuple[str, str, str]]:
+    """Every ``start – end`` period in prose, as (as written, start, end)."""
+    found = []
+    for m in _PERIOD_RE.finditer(_URL_RE.sub(" ", text)):
+        start, end = m.groups()
+        if not re.search(_YEAR, start):             # "June–August 2017"
+            start = f"{start} {re.search(_YEAR, end).group()}"
+        found.append((m.group(), _iso(start), _iso(end)))
+    return found
+
+
+def read_sample(path: Path) -> tuple[int, str | None, str | None, str | None]:
+    """(rows, date column, first, last). The date column is ``date`` if there is
+    one, else the first column in which every value is an ISO date."""
+    with path.open(newline="", encoding="utf-8-sig") as fh:
+        rows = list(csv.DictReader(fh))
+    columns = sorted(rows[0], key=lambda c: c != "date") if rows else []
+    for col in columns:
+        values = [(r[col] or "").strip() for r in rows]
+        bare_years = all(re.fullmatch(r"\d{4}", v) for v in values)
+        if bare_years and "year" not in str(col).lower():
+            continue                                # a four-digit id or count
+        if all(_ISO_RE.match(v) for v in values):
+            values = sorted(_ISO_RE.match(v).group() for v in values)
+            return len(rows), col, values[0], values[-1]
+    return len(rows), None, None, None
+
+
+def sample_report(root: Path, steps: list[dict]) -> list[str]:
+    """Lines comparing the sample file with the periods and count that the Study
+    and Outcome state. Advisory: a draft may rightly mention other periods."""
+    text = {s["step"]: {k: v for k, v in s["prefill"].items() if isinstance(v, str)}
+            for s in steps if s["step"] in SAMPLE_STEPS}
+    if not text.get("05_outcome", {}).get("conclusion"):
+        return []                                   # nothing drafted to compare yet
+    path = root / SAMPLE_FILE
+    if not path.is_file():
+        return [f"Sample: {SAMPLE_FILE} is missing, so the periods and counts in the "
+                f"Study and Outcome were not checked. Write one row per date, site or "
+                f"record behind the headline number, and commit it."]
+    n, col, first, last = read_sample(path)
+    lines = [f"Sample: {n} rows in {SAMPLE_FILE}"
+             + (f", {first} to {last} (column {col!r})." if col else ", no date column.")]
+    if _git(root, "rev-parse", "--git-dir") and not _git(root, "ls-files", SAMPLE_FILE):
+        lines.append(f"Sample: {SAMPLE_FILE} is not committed — nobody else can check "
+                     f"the sample until it is.")
+    outcome = " ".join(text["05_outcome"].values())
+    if not re.search(rf"(?<![\d.,]){n}(?![\d]|[.,]\d)", re.sub(r"(?<=\d),(?=\d{3})", "", outcome)):
+        lines.append(f"Sample: the Outcome never states {n}, the number of rows in the "
+                     f"sample. Check the count it gives.")
+    differing: dict[tuple[str, str], tuple[str, list[str]]] = {}
+    for step, fields in text.items() if col else ():
+        for name, value in fields.items():
+            for written, start, end in stated_periods(value):
+                if not (_same(first, start) and _same(last, end)):
+                    places = differing.setdefault((start, end), (written, []))[1]
+                    if f"{step}.{name}" not in places:
+                        places.append(f"{step}.{name}")
+    other = []
+    for (start, end), (written, places) in differing.items():
+        # One end right and one wrong is what a mis-stated sample looks like; a
+        # period with neither end in common is usually about something else.
+        if _same(first, start) or _same(last, end):
+            lines.append(f"Sample: CHECK {written!r} in {', '.join(places)} — it shares "
+                         f"only one end with the sample ({first} to {last}).")
+        else:
+            other.append(repr(written))
+    if other:
+        lines.append(f"Sample: other periods mentioned, fine if they are not the "
+                     f"sample's: {', '.join(other)}.")
+    return lines
+
+
+def _same(a: str, b: str) -> bool:
+    """Equal at the coarser precision of the two ('2017' matches '2017-06-01')."""
+    return a.startswith(b) or b.startswith(a)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--repo-root", default=".", help="Repository root (default: cwd).")
@@ -1108,6 +1216,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Date: {step} has no completion date in its draft, so the release "
               f"date {date} from CITATION.cff was used. Write the date the study "
               f"finished in the draft if it differs.", file=sys.stderr)
+    for line in sample_report(root, draft["steps"]):
+        print(line, file=sys.stderr)
     problems = len(UNRESOLVED) + len(EMPTY_WIKIDATA) + len(MISLABELLED)
     if problems:
         print(f"{problems} Wikidata problem(s) above.", file=sys.stderr)

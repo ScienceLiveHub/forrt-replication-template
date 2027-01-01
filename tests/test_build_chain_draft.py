@@ -922,3 +922,92 @@ def test_restricted_choice_is_also_found_under_the_template_label():
             "- [x] descriptive research question - (What are the characteristics of X?)\n")
     st = bcd.build_step("01_pico", spec, meta, {}, text, None)
     assert st["prefill"]["type"].endswith("DescriptiveResearchQuestion")
+
+
+# --- the sample behind the headline number ---
+
+def _steps(study: str, outcome: str) -> list[dict]:
+    return [{"step": "04_study", "prefill": {"methodology": study}},
+            {"step": "05_outcome", "prefill": {"conclusion": outcome}}]
+
+
+def _sample(root: Path, body: str) -> None:
+    (root / "results").mkdir()
+    (root / "results" / "sample.csv").write_text(body)
+
+
+PAIRS = "date,site\n2019-08-10,a\n2017-06-01,a\n2018-01-27,b\n"
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("September 2017 – August 2019", ("2017-09", "2019-08")),
+    ("Sep 2017-Aug 2019", ("2017-09", "2019-08")),
+    ("from 1 June 2017 to 10 August 2019", ("2017-06-01", "2019-08-10")),
+    ("between 2017-06 and 2019-08-10", ("2017-06", "2019-08-10")),
+    ("2017–2019", ("2017", "2019")),
+    ("June–August 2017", ("2017-06", "2017-08")),
+])
+def test_stated_periods_are_read_at_their_own_precision(text, expected):
+    assert [p[1:] for p in bcd.stated_periods(f"validated {text}, in full")] == [expected]
+
+
+@pytest.mark.parametrize("text", [
+    "https://example.org/2017-2019/x", "10.5281/zenodo.2017-2019", "1984/85–2016/17",
+    "kappa 0.864–0.913", "August 2019", "cells of 1000-2000 m"])
+def test_stated_periods_ignores_what_is_not_a_period(text):
+    assert bcd.stated_periods(text) == []
+
+
+def test_sample_report_flags_a_period_the_data_contradicts(tmp_path):
+    _sample(tmp_path, PAIRS)
+    out = bcd.sample_report(tmp_path, _steps(
+        "Scenes from September 2017 – August 2019.", "3 pairs, 2017–2019."))
+    assert "3 rows" in out[0] and "2017-06-01 to 2019-08-10" in out[0]
+    assert len(out) == 2
+    assert "04_study.methodology" in out[1] and "September 2017" in out[1]
+
+
+def test_sample_report_separates_likely_mistakes_from_other_periods(tmp_path):
+    _sample(tmp_path, PAIRS)
+    wrong = "September 2017 to August 2019"
+    out = bcd.sample_report(tmp_path, _steps(
+        f"Scenes from {wrong}.", f"3 pairs, {wrong}; the paper used 2015-2016."))
+    assert len(out) == 3
+    assert "CHECK" in out[1] and "04_study.methodology, 05_outcome.conclusion" in out[1]
+    assert "CHECK" not in out[2] and "2015-2016" in out[2]
+
+
+def test_sample_report_is_quiet_when_the_draft_agrees(tmp_path):
+    _sample(tmp_path, PAIRS)
+    out = bcd.sample_report(tmp_path, _steps("", "3 pairs, June 2017 to August 2019."))
+    assert len(out) == 1
+
+
+def test_sample_report_flags_a_missing_count(tmp_path):
+    _sample(tmp_path, PAIRS)
+    out = bcd.sample_report(tmp_path, _steps("", "37 pairs, 0.3 apart, 2017–2019."))
+    assert any("never states 3" in line for line in out)
+
+
+def test_sample_report_says_when_the_file_is_missing(tmp_path):
+    assert "is missing" in bcd.sample_report(tmp_path, _steps("", "Confirmed."))[0]
+
+
+def test_sample_report_is_silent_before_the_outcome_is_drafted(tmp_path):
+    assert bcd.sample_report(tmp_path, _steps("2017–2019", "")) == []
+
+
+def test_sample_report_flags_an_uncommitted_file(tmp_path):
+    import subprocess
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    _sample(tmp_path, PAIRS)
+    steps = _steps("", "3 pairs, 2017–2019.")
+    assert any("not committed" in line for line in bcd.sample_report(tmp_path, steps))
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    assert not any("not committed" in line for line in bcd.sample_report(tmp_path, steps))
+
+
+def test_sample_without_dates_is_only_counted(tmp_path):
+    _sample(tmp_path, "site_id\n2001\n2002\n")
+    assert bcd.read_sample(tmp_path / "results" / "sample.csv") == (2, None, None, None)
+    assert len(bcd.sample_report(tmp_path, _steps("2011–2015", "2 sites."))) == 1

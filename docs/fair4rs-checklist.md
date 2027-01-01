@@ -129,6 +129,7 @@ This is where the **FORRT chain matters most.** `CITATION.cff` and `codemeta.jso
 | FORRT AIDA | atomic declarative version of the claim. |
 | FORRT Claim | typed claim with scientific genre. |
 | FORRT Replication Study | scope + method + deviations from the original. |
+| `results/sample.csv` | the dates, sites or records behind the headline number, one per row. |
 | FORRT Replication Outcome | result + evidence + limitations + repo URL + completion date + author ORCID. |
 | FORRT Citation (CiTO) | typed citation back to the original paper. |
 | Each nanopub is cryptographically signed by the author's ORCID-linked key | tamper-evident provenance. |
