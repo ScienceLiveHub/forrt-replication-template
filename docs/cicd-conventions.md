@@ -64,6 +64,13 @@ For Jupyter Book to deploy correctly to GitHub Pages, the `BASE_URL` env var mus
 
 MyST itself is installed as a conda-forge package in the `docs` pixi feature (`mystmd`), so the workflow doesn't need a separate `setup-node` + `npm install -g mystmd` step — `pixi run -e docs myst …` picks up the env-installed binary.
 
+## The MyST theme is pinned in `myst.yml`
+
+`pixi.lock` pins `mystmd` but not the book theme, which `myst build` downloads at build time. Left unpinned, it follows the latest release. When that release stopped supporting the locked `mystmd` (1.9.1), the theme server exited with an error and `myst build --html` waited for it until GitHub's 6-hour limit, so nothing was deployed and no error was reported.
+
+- `site.template` in `myst.yml` names an exact theme release. **Update it together with `mystmd`**, and build locally before pushing. The error message names the newest supported theme (`myst build --html --debug`).
+- The build step has a 15-minute timeout, so a hang fails visibly.
+
 ---
 
 ## `myst.yml` TOC references `.ipynb`, not `.py`

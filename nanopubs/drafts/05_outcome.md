@@ -58,8 +58,10 @@ https://doi.org/{{ZENODO_VERSION_DOI}}
 <!-- field: date -->
 ### Choose completion date (text input, required)
 
+The date the replication **finished** (YYYY-MM-DD), which is usually not the release date. Left empty, the build uses `date-released` from `CITATION.cff` and says so.
+
 ```
-{{RELEASE_DATE}}
+
 ```
 
 <!-- field: validationStatus -->

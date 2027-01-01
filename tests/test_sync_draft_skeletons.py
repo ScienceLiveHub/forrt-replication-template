@@ -90,6 +90,28 @@ def test_ticked_restricted_choice_survives_regeneration():
     assert twice == out                      # ...and it stays a fixed point
 
 
+def test_option_order_and_position_are_not_drift():
+    """A filled draft listing the right options in another order, above its
+    rationale, is correct. Calling it out of date turned CI red for nothing."""
+    body = SNAPSHOT["steps"]["05_outcome"]
+    field = next(f for f in body["fields"] if f["id"] == "validationStatus")
+    options = list(reversed(sync.options_for(field, {"validated"})))
+    path = DRAFTS / "05_outcome.md"
+    base, _, _ = sync.render("05_outcome", body, path.read_text())
+    marker = "<!-- field: validationStatus -->\n" + sync.heading_for("05_outcome", field) + "\n"
+    start = base.index(marker)
+    end = base.index("<!-- field:", start + 1)
+
+    def with_options(lines):
+        return (base[:start] + marker + "\n" + "\n".join(lines)
+                + "\n\nWhy this status.\n\n" + base[end:])
+
+    drafted = with_options(options)
+    assert sync.render("05_outcome", body, drafted)[0] == drafted
+    stale = with_options(options[1:])                  # a missing option is still drift
+    assert sync.render("05_outcome", body, stale)[0] != stale
+
+
 def test_a_section_it_cannot_place_is_kept_not_dropped():
     """Losing a researcher's writing to a parsing miss would be worse than the
     drift this fixes, so an unrecognised section is preserved and reported."""

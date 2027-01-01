@@ -65,8 +65,10 @@ What was not tested? What might not generalise?
 <!-- field: date -->
 ### Completion date (text input, required)
 
+The date the synthesis **finished** (YYYY-MM-DD), which is usually not the release date. Left empty, the build uses `date-released` from `CITATION.cff` and says so.
+
 ```
-{{RELEASE_DATE}}
+
 ```
 
 <!-- field: source -->
@@ -81,7 +83,7 @@ Each entry is a URL — typically the FORRT Outcome URIs being synthesised. Pull
 <!-- field: topic -->
 ### Topic (search/select, required)
 
-Provide labels (not QIDs).
+Write each as `label (Q…)`, with the QID looked up on Wikidata, never recalled.
 
 - _Label 1: ___
 

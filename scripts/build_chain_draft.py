@@ -145,6 +145,7 @@ DRAFT_HEADING_ALIAS = {
     ("07_research_software", "researchoutput"): "Related Publications",
     ("08_synthesis", "source"): "Supporting sources",
     ("08_synthesis", "date"): "Completion date",
+    ("05_outcome", "date"): "Choose completion date",
     ("06_citation", "work"): "Identifier for the citing creative work",
     # The Wikidata pickers: the draft uses the platform's own wording so the
     # drafter recognises the control they will meet in the form.
@@ -521,6 +522,25 @@ def declares_concept_type(field: dict) -> bool:
 UNRESOLVED: list[tuple[str, str, str]] = []
 EMPTY_WIKIDATA: list[tuple[str, str, int]] = []
 MISLABELLED: list[tuple[str, str, str, str, str]] = []
+# Bare labels resolved by search: (label, qid, label found, description). Nobody
+# chose these items, so the build names each one for the researcher to confirm.
+SEARCHED: list[tuple[str, str, str, str]] = []
+# Steps whose completion date fell back to the release date in CITATION.cff.
+RELEASE_DATE_USED: list[tuple[str, str]] = []
+
+# `instance of` (P31) values that are never what a keyword or discipline means.
+# Searching "flood" returns the surname Flood (Q16869970) ahead of the
+# phenomenon (Q8068). Names and disambiguation pages only: the template declares
+# no type for these fields, so this must not grow into one.
+NOT_A_TOPIC = {
+    "Q101352",    # family name
+    "Q202444",    # given name
+    "Q12308941",  # male given name
+    "Q11879590",  # female given name
+    "Q3409032",   # unisex given name
+    "Q4167410",   # Wikimedia disambiguation page
+    "Q22808320",  # Wikimedia human name disambiguation page
+}
 
 
 def _labels_agree(asked: str, got: str) -> bool:
@@ -552,21 +572,42 @@ WIKIDATA_UA = ("forrt-replication-template/1.0 "
                "(+https://github.com/ScienceLiveHub/forrt-replication-template)")
 
 
+WIKIDATA_ATTEMPTS = 3
+WIKIDATA_WAIT = 2.0                    # seconds between attempts
+
+# The key each action's answer must contain. Under load Wikidata replies HTTP 200
+# with an `error` ("cirrussearch-too-busy-error") or with the key missing, which
+# reads as "no match" unless it is checked. A real no-match has the key, empty.
+WIKIDATA_ANSWER_KEY = {"wbsearchentities": "search", "wbgetentities": "entities",
+                       "wbgetclaims": "claims"}
+
+
 def _wikidata_get(params: dict, timeout: int) -> dict | None:
-    """One Wikidata API call. None on failure, with a warning — never silent:
-    a lookup that fails leaves a field empty, and the researcher needs to know
-    that happened rather than discover it after publishing."""
+    """One Wikidata API call, retried while busy. None on failure, with a warning
+    — never silent: a lookup that fails leaves a field empty, and the researcher
+    needs to know that happened rather than discover it after publishing."""
+    import time
     import urllib.parse
     import urllib.request
     url = WIKIDATA_API + "?" + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, headers={"User-Agent": WIKIDATA_UA})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read().decode("utf-8"))
-    except Exception as exc:  # noqa: BLE001
-        print(f"Wikidata lookup failed ({params.get('search') or params.get('entity')}): "
-              f"{type(exc).__name__}: {exc}", file=sys.stderr)
-        return None
+    why = ""
+    for attempt in range(WIKIDATA_ATTEMPTS):
+        if attempt:
+            time.sleep(WIKIDATA_WAIT)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                d = json.loads(r.read().decode("utf-8"))
+        except Exception as exc:  # noqa: BLE001
+            why = f"{type(exc).__name__}: {exc}"
+            continue
+        if "error" not in d and WIKIDATA_ANSWER_KEY.get(params["action"], "success") in d:
+            return d
+        why = (d.get("error") or {}).get("code") or "incomplete answer"
+    asked = params.get("search") or params.get("entity") or params.get("ids")
+    print(f"Wikidata lookup failed ({asked}): {why}. This is not a missing item — "
+          f"re-run the build.", file=sys.stderr)
+    return None
 
 
 def _wikidata_search(label: str, limit: int, timeout: int) -> list:
@@ -584,6 +625,22 @@ def _wikidata_claims(qid: str, prop: str, *, timeout: int = 15) -> list:
         "action": "wbgetclaims", "property": prop, "format": "json", "entity": qid,
     }, timeout)
     return ((d or {}).get("claims") or {}).get(prop) or []
+
+
+def _wikidata_instance_of(qids: list[str], *, timeout: int = 15) -> dict[str, set[str]] | None:
+    """P31 values per item in one call; None if the lookup failed."""
+    d = _wikidata_get({
+        "action": "wbgetentities", "ids": "|".join(qids), "props": "claims",
+        "format": "json",
+    }, timeout)
+    if d is None or "entities" not in d:
+        return None
+    out: dict[str, set[str]] = {}
+    for qid, entity in d["entities"].items():
+        values = (((s.get("mainsnak") or {}).get("datavalue") or {}).get("value")
+                  for s in (entity.get("claims") or {}).get("P31") or [])
+        out[qid] = {v["id"] for v in values if isinstance(v, dict) and v.get("id")}
+    return out
 
 
 # A draft may name the item explicitly, `global warming (Q7942)`. Honour it.
@@ -630,8 +687,12 @@ def resolve_wikidata(label: str, *, require_concept: bool = False,
     phenomenon), a painting, and a scholarly article. So widen the search and take
     the first candidate that is actually a class, and return None rather than bind
     a wrong one — an empty field is recoverable, a wrong signed value is not.
+
+    Untyped fields take the first hit that is not a name or a disambiguation page
+    (NOT_A_TOPIC). That is a floor, not a judgement: the item is recorded in
+    SEARCHED so the build can show it. Writing `label (Q…)` avoids the search.
     """
-    hits = _wikidata_search(label, 7 if require_concept else 1, timeout)
+    hits = _wikidata_search(label, 7, timeout)
     if not hits:
         return None
 
@@ -642,7 +703,15 @@ def resolve_wikidata(label: str, *, require_concept: bool = False,
         }
 
     if not require_concept:
-        return as_item(hits[0])
+        kinds = _wikidata_instance_of([h["id"] for h in hits], timeout=timeout)
+        if kinds is None:
+            return None
+        for h in hits:
+            if not kinds.get(h["id"], set()) & NOT_A_TOPIC:
+                item = as_item(h)
+                SEARCHED.append((label, h["id"], item["label"], h.get("description") or ""))
+                return item
+        return None
     for h in hits:
         if _wikidata_claims(h["id"], "P279", timeout=timeout):
             return as_item(h)
@@ -808,8 +877,18 @@ def build_step(step: str, spec: dict, registry_meta: dict, cff: dict,
                 prefill[form_field] = urls             # array of plain strings
                 provenance[form_field] = f"{drafts_label}/{step}.md"
             continue
+        if name == "date" and (step, name) in DRAFT_HEADING_ALIAS and draft_text:
+            # When the study finished is not when the software was released, so
+            # the drafted date wins over CITATION.cff's date-released.
+            val = draft_content(draft_text, {"label": DRAFT_HEADING_ALIAS[(step, name)]})
+            if val is not None:
+                prefill[name] = val
+                provenance[name] = f"{drafts_label}/{step}.md"
+                continue
         mv = metadata_value(step, name, cff)
         if mv is not None:
+            if name == "date" and (step, name) in DRAFT_HEADING_ALIAS:
+                RELEASE_DATE_USED.append((step, mv))
             prefill[name] = mv
             provenance[name] = "CITATION.cff"
             continue
@@ -1021,6 +1100,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Wikidata: {step}.{name} — the draft asked for {asked!r} and named "
               f"{qid}, but {qid} is {got!r}. One of the two is wrong; the QID is "
               f"what gets signed.", file=sys.stderr)
+    for label, qid, got, desc in SEARCHED:
+        print(f"Wikidata: {label!r} was resolved by search to {qid} — {got}"
+              f"{f' ({desc})' if desc else ''}. Confirm the sense, then write "
+              f"`{label} ({qid})` in the draft so it cannot change.", file=sys.stderr)
+    for step, date in RELEASE_DATE_USED:
+        print(f"Date: {step} has no completion date in its draft, so the release "
+              f"date {date} from CITATION.cff was used. Write the date the study "
+              f"finished in the draft if it differs.", file=sys.stderr)
     problems = len(UNRESOLVED) + len(EMPTY_WIKIDATA) + len(MISLABELLED)
     if problems:
         print(f"{problems} Wikidata problem(s) above.", file=sys.stderr)

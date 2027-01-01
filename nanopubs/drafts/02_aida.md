@@ -20,7 +20,7 @@ Atomic, Independent, Declarative, Absolute. One empirical finding. Must end with
 <!-- field: topic -->
 ### Select related topics/tags (search/select, optional)
 
-Predefined topic vocabulary — list the labels you intend to pick from the dropdown.
+Predefined topic vocabulary — one per line as `label (Q…)`, with the QID looked up on Wikidata, never recalled.
 
 ```
 
